@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>경기도의회 청년행정인턴 점수 입력 시스템</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script src='https://unpkg.com/tesseract.js@4.0.3/dist/tesseract.min.js'></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-top">
+                경기도의회
+            </div>
+            <div class="header-main">
+                <div>
+                    <h1>청년행정인턴 점수 입력 시스템</h1>
+                    <p class="subtitle">서류전형 심사표 자동 인식 및 엑셀 변환</p>
+                </div>
+            </div>
+        </header>
+
+        <main>
+            <!-- OCR 엔진 선택 -->
+            <section class="ocr-settings">
+                <h3>⚙️ OCR 엔진 선택</h3>
+                <div class="ocr-options">
+                    <label class="radio-option">
+                        <input type="radio" name="ocrEngine" value="tesseract" checked>
+                        <span class="radio-label">
+                            <strong>Tesseract.js</strong>
+                            <small>무료, 기본 정확도</small>
+                        </span>
+                    </label>
+                    <label class="radio-option">
+                        <input type="radio" name="ocrEngine" value="openai">
+                        <span class="radio-label">
+                            <strong>OpenAI GPT-4o</strong>
+                            <small>유료, 높은 정확도</small>
+                        </span>
+                    </label>
+                </div>
+                
+                <div id="apiKeySection" class="api-key-section" style="display: none;">
+                    <label for="apiKey">OpenAI API Key:</label>
+                    <div class="api-key-input-wrapper">
+                        <input type="password" id="apiKey" placeholder="sk-..." class="api-key-input">
+                        <button onclick="toggleApiKeyVisibility()" class="btn-icon">👁️</button>
+                    </div>
+                    <small class="api-hint">API 키는 브라우저에 로컬 저장되며 서버로 전송되지 않습니다</small>
+                </div>
+            </section>
+
+            <!-- 파일 업로드 섹션 -->
+            <section class="upload-section">
+                <div class="upload-area" id="uploadArea">
+                    <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                    </svg>
+                    <h3>이미지를 드래그하거나 클릭하여 업로드</h3>
+                    <p>JPG, PNG 형식 지원</p>
+                    <input type="file" id="fileInput" accept="image/*" hidden>
+                </div>
+            </section>
+
+            <!-- 이미지 미리보기 -->
+            <section class="preview-section" id="previewSection" style="display: none;">
+                <h2>업로드된 이미지</h2>
+                <img id="preview" alt="미리보기">
+                <button class="btn btn-secondary" onclick="resetUpload()">다시 선택</button>
+            </section>
+
+            <!-- OCR 처리 상태 -->
+            <section class="status-section" id="statusSection" style="display: none;">
+                <div class="status-message">
+                    <div class="loader"></div>
+                    <p id="statusText">이미지를 분석중입니다...</p>
+                </div>
+            </section>
+
+            <!-- 점수 입력 테이블 -->
+            <section class="result-section" id="resultSection" style="display: none;">
+                <h2>인식된 점수 (수정 가능)</h2>
+                <div class="evaluation-criteria">
+                    <h4>평가항목 (100점 만점)</h4>
+                    <div class="criteria-items">
+                        <span class="criteria-item">
+                            <strong>가:</strong> 지원동기/포부 (30점)
+                        </span>
+                        <span class="criteria-item">
+                            <strong>나:</strong> 문장기술능력/논리성 (30점)
+                        </span>
+                        <span class="criteria-item">
+                            <strong>다:</strong> 조직이해도 및 성실성/발전가능성 (40점)
+                        </span>
+                    </div>
+                </div>
+                <div class="table-wrapper">
+                    <table id="scoreTable">
+                        <thead>
+                            <tr>
+                                <th>연번</th>
+                                <th>응시번호</th>
+                                <th>성명</th>
+                                <th>가<br><small>(30)</small></th>
+                                <th>나<br><small>(30)</small></th>
+                                <th>다<br><small>(40)</small></th>
+                                <th>총점<br><small>(100)</small></th>
+                                <th>평균</th>
+                                <th>비고</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- 동적으로 생성 -->
+                        </tbody>
+                    </table>
+                </div>
+                
+                <div class="button-group">
+                    <button class="btn btn-primary" onclick="downloadExcel()">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        엑셀 다운로드
+                    </button>
+                    <button class="btn btn-secondary" onclick="addRow()">행 추가</button>
+                </div>
+            </section>
+
+            <!-- 사용 안내 -->
+            <section class="guide-section">
+                <h2>📖 사용 방법</h2>
+                <ol>
+                    <li>점수가 적힌 이미지를 업로드합니다</li>
+                    <li>자동으로 인식된 점수를 확인하고 필요시 수정합니다</li>
+                    <li>엑셀 다운로드 버튼을 클릭하여 저장합니다</li>
+                </ol>
+                <div class="tips">
+                    <h3>💡 팁</h3>
+                    <ul>
+                        <li>선명한 이미지일수록 인식률이 높습니다</li>
+                        <li>표 형태로 정리된 이미지가 좋습니다</li>
+                        <li>인식된 데이터는 직접 수정 가능합니다</li>
+                    </ul>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
